@@ -85,25 +85,39 @@ export default function UserProfile() {
 
   async function handleFollow() {
     if (!user) return router.push('/login')
-    if (saving || amIFollowing || isMe) return
+    if (saving || isMe) return
 
     setSaving(true)
     setError('')
 
     try {
-      const { error } = await supabase
-        .from('follows')
-        .insert({
-          follower_id: user.id,
-          following_id: userId
-        })
+      if (amIFollowing) {
+        const { error } = await supabase
+          .from('follows')
+          .delete()
+          .eq('follower_id', user.id)
+          .eq('following_id', userId)
 
-      if (error) throw error
+        if (error) throw error
 
-      setFollowers(current => [
-        ...current,
-        { follower_id: user.id, following_id: userId }
-      ])
+        setFollowers(current =>
+          current.filter(follow => follow.follower_id !== user.id)
+        )
+      } else {
+        const { error } = await supabase
+          .from('follows')
+          .insert({
+            follower_id: user.id,
+            following_id: userId
+          })
+
+        if (error) throw error
+
+        setFollowers(current => [
+          ...current,
+          { follower_id: user.id, following_id: userId }
+        ])
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -170,17 +184,17 @@ export default function UserProfile() {
               <button
                 type="button"
                 onClick={handleFollow}
-                disabled={saving || amIFollowing}
+                disabled={saving}
                 className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors ${
                   amIFollowing
-                    ? 'bg-[#262626] text-white cursor-default'
+                    ? 'bg-[#262626] hover:bg-[#363636] text-white'
                     : 'bg-[#0095f6] hover:bg-[#1877f2] text-white'
                 } disabled:opacity-70`}
               >
                 {saving
                   ? 'Please wait...'
                   : amIFollowing
-                    ? 'Following'
+                    ? 'Unfollow'
                     : 'Follow'}
               </button>
             )}
