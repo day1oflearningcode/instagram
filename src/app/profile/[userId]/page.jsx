@@ -1,4 +1,3 @@
-
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -14,167 +13,230 @@ export default function UserProfile() {
   const [profile, setProfile] = useState(null)
   const [posts, setPosts] = useState([])
   const [user, setUser] = useState(null)
-  const [followingUser, setFollowingUser] = useState(false)
-  const [followers, setFollowers] = useState(0)
-  const [following, setFollowing] = useState(0)
+  const [followers, setFollowers] = useState([])
+  const [following, setFollowing] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    let active = true
+
     async function loadProfile() {
-      const { data: { user } } = await supabase.auth.getUser()
-      setUser(user)
+      try {
+        const { data: { user } } = await supabase.auth.getUser()
 
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('id, username, full_name, avatar_url, bio')
-        .eq('id', userId)
-        .maybeSingle()
-
-      if (error || !profile) {
-        setError(error?.message || 'Profile not found')
-        setLoading(false)
-        return
-      }
-
-      const { data: posts } = await supabase
-        .from('posts')
-        .select('id, image_url, caption')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-
-      const { count: followers } = await supabase
-        .from('follows')
-        .select('*', { count: 'exact', head: true })
-        .eq('following_id', userId)
-
-      const { count: following } = await supabase
-        .from('follows')
-        .select('*', { count: 'exact', head: true })
-        .eq('follower_id', userId)
-
-      if (user && user.id !== userId) {
-        const { data } = await supabase
-          .from('follows')
-          .select('id')
-          .eq('follower_id', user.id)
-          .eq('following_id', userId)
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('id, username, full_name, avatar_url, bio')
+          .eq('id', userId)
           .maybeSingle()
 
-        setFollowingUser(!!data)
-      }
+        if (profileError) throw profileError
+        if (!profile) throw new Error('Profile not found')
 
-      setProfile(profile)
-      setPosts(posts || [])
-      setFollowers(followers || 0)
-      setFollowing(following || 0)
-      setLoading(false)
+        const { data: posts, error: postsError } = await supabase
+          .from('posts')
+          .select('id, image_url, caption')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+
+        if (postsError) throw postsError
+
+        const { data: followers, error: followersError } = await supabase
+          .from('follows')
+          .select('follower_id, following_id')
+          .eq('following_id', userId)
+
+        if (followersError) throw followersError
+
+        const { data: following, error: followingError } = await supabase
+          .from('follows')
+          .select('follower_id, following_id')
+          .eq('follower_id', userId)
+
+        if (followingError) throw followingError
+
+        if (!active) return
+
+        setUser(user)
+        setProfile(profile)
+        setPosts(posts || [])
+        setFollowers(followers || [])
+        setFollowing(following || [])
+      } catch (err) {
+        if (active) setError(err.message)
+      } finally {
+        if (active) setLoading(false)
+      }
     }
 
     if (userId) loadProfile()
+
+    return () => {
+      active = false
+    }
   }, [userId])
+
+  const isMe = user?.id === userId
+  const amIFollowing = followers.some(
+    follow => follow.follower_id === user?.id
+  )
 
   async function handleFollow() {
     if (!user) return router.push('/login')
-    if (saving || followingUser || user.id === userId) return
+    if (saving || amIFollowing || isMe) return
 
     setSaving(true)
     setError('')
 
-    const { error } = await supabase
-      .from('follows')
-      .insert({
-        follower_id: user.id,
-        following_id: userId
-      })
+    try {
+      const { error } = await supabase
+        .from('follows')
+        .insert({
+          follower_id: user.id,
+          following_id: userId
+        })
 
-    if (error) {
-      setError(error.message)
-    } else {
-      setFollowingUser(true)
-      setFollowers(count => count + 1)
+      if (error) throw error
+
+      setFollowers(current => [
+        ...current,
+        { follower_id: user.id, following_id: userId }
+      ])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
     }
-
-    setSaving(false)
   }
 
   if (loading) {
-    return <main className="min-h-screen bg-black text-white p-10">Loading...</main>
+    return (
+      <main className="min-h-screen bg-black text-white p-10 text-center">
+        Loading profile...
+      </main>
+    )
   }
 
   if (error && !profile) {
-    return <main className="min-h-screen bg-black text-red-500 p-10">{error}</main>
+    return (
+      <main className="min-h-screen bg-black text-red-400 p-10">
+        {error}
+      </main>
+    )
   }
 
   const name = profile.username || profile.full_name || 'User'
-  const ownProfile = user?.id === userId
 
   return (
     <main className="min-h-screen bg-black text-white">
-      <section className="max-w-[850px] mx-auto p-5 py-10">
+      <section className="max-w-[850px] mx-auto px-5 py-8">
 
-        <button onClick={() => router.back()} className="mb-8 text-gray-400">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="text-sm text-gray-400 hover:text-white mb-8"
+        >
           ← Back
         </button>
 
-        <div className="flex items-center gap-6 border-b border-[#262626] pb-8">
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-16 border-b border-[#262626] pb-10">
 
           {profile.avatar_url ? (
-            <img src={profile.avatar_url} alt="" className="w-24 h-24 sm:w-36 sm:h-36 rounded-full object-cover" />
+            <img
+              src={profile.avatar_url}
+              alt="Profile"
+              className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover"
+            />
           ) : (
-            <div className="w-24 h-24 sm:w-36 sm:h-36 rounded-full bg-[#262626] flex items-center justify-center text-3xl">
+            <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#262626] flex items-center justify-center text-4xl">
               {name[0]?.toUpperCase()}
             </div>
           )}
 
-          <div className="flex-1">
-            <h1 className="text-xl font-semibold">{name}</h1>
+          <div className="flex-1 text-center sm:text-left">
+            <h1 className="text-xl mb-5">{name}</h1>
 
-            {ownProfile ? (
-              <button onClick={() => router.push('/profile')} className="mt-3 bg-[#262626] rounded-lg px-5 py-2">
+            {isMe ? (
+              <button
+                type="button"
+                onClick={() => router.push('/profile')}
+                className="bg-[#363636] hover:bg-[#444] px-5 py-2 rounded-lg text-sm font-semibold"
+              >
                 Edit profile
               </button>
             ) : (
               <button
+                type="button"
                 onClick={handleFollow}
-                disabled={saving || followingUser}
-                className="mt-3 bg-[#0095f6] rounded-lg px-5 py-2 disabled:opacity-50"
+                disabled={saving || amIFollowing}
+                className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                  amIFollowing
+                    ? 'bg-[#262626] text-white cursor-default'
+                    : 'bg-[#0095f6] hover:bg-[#1877f2] text-white'
+                } disabled:opacity-70`}
               >
-                {saving ? 'Please wait...' : followingUser ? 'Following' : 'Follow'}
+                {saving
+                  ? 'Please wait...'
+                  : amIFollowing
+                    ? 'Following'
+                    : 'Follow'}
               </button>
             )}
 
-            <div className="flex gap-5 text-sm mt-5">
-              <span>{posts.length} posts</span>
-              <span>{followers} followers</span>
-              <span>{following} following</span>
+            <div className="flex justify-center sm:justify-start gap-8 mt-6 text-sm">
+              <p><strong>{posts.length}</strong> posts</p>
+              <p><strong>{followers.length}</strong> followers</p>
+              <p><strong>{following.length}</strong> following</p>
             </div>
 
-            {profile.bio && <p className="mt-3 text-sm">{profile.bio}</p>}
+            {profile.full_name && (
+              <p className="font-semibold text-sm mt-5">
+                {profile.full_name}
+              </p>
+            )}
+
+            {profile.bio && (
+              <p className="text-sm text-gray-300 mt-1 whitespace-pre-wrap">
+                {profile.bio}
+              </p>
+            )}
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm mt-3">{error}</p>}
+        {error && (
+          <p role="alert" className="text-red-400 text-sm text-center mt-4">
+            {error}
+          </p>
+        )}
 
-        <h2 className="text-center text-sm font-semibold py-6">POSTS</h2>
+        <h2 className="text-center text-xs font-semibold tracking-widest py-6">
+          POSTS
+        </h2>
 
         {posts.length === 0 ? (
-          <p className="text-center text-gray-500 py-12">No posts yet.</p>
+          <p className="text-center text-gray-500 py-12">
+            No posts yet.
+          </p>
         ) : (
           <div className="grid grid-cols-3 gap-1 sm:gap-4">
             {posts.map(post => (
               <button
                 key={post.id}
+                type="button"
                 onClick={() => router.push(`/comments/${post.id}`)}
                 className="aspect-square bg-[#121212] overflow-hidden"
               >
-                <img src={post.image_url} alt={post.caption || 'Post'} className="w-full h-full object-cover" />
+                <img
+                  src={post.image_url}
+                  alt={post.caption || 'Post'}
+                  className="w-full h-full object-cover hover:opacity-75 transition"
+                />
               </button>
             ))}
           </div>
         )}
-
       </section>
     </main>
   )
