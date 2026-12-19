@@ -3,13 +3,12 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Grid3X3, Settings, PlusSquare } from 'lucide-react'
+import { Grid3X3, Settings, PlusSquare, ArrowLeft, X, Camera } from 'lucide-react'
 
 const supabase = createClient()
 
 export default function Profile() {
   const router = useRouter()
-
   const [profile, setProfile] = useState(null)
   const [posts, setPosts] = useState([])
   const [username, setUsername] = useState('')
@@ -52,14 +51,12 @@ export default function Profile() {
         setLoading(false)
       }
     }
-
     loadProfile()
   }, [router])
 
   async function handleSave(e) {
     e.preventDefault()
     if (!username.trim() || saving) return
-
     setSaving(true)
     setError('')
 
@@ -68,34 +65,21 @@ export default function Profile() {
       if (!user) throw new Error('Please log in again')
 
       let avatarUrl = profile?.avatar_url
-
       if (avatar) {
         const path = `${user.id}/${crypto.randomUUID()}-${avatar.name}`
-
-        const { error } = await supabase.storage
-          .from('avatars')
-          .upload(path, avatar)
-
+        const { error } = await supabase.storage.from('avatars').upload(path, avatar)
         if (error) throw error
-
-        avatarUrl = supabase.storage
-          .from('avatars')
-          .getPublicUrl(path).data.publicUrl
+        avatarUrl = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl
       }
 
       const { data, error } = await supabase
         .from('profiles')
-        .update({
-          username: username.trim(),
-          bio: bio.trim(),
-          avatar_url: avatarUrl
-        })
+        .update({ username: username.trim(), bio: bio.trim(), avatar_url: avatarUrl })
         .eq('id', user.id)
         .select('id, username, full_name, avatar_url, bio')
         .single()
 
       if (error) throw error
-
       setProfile(data)
       setAvatar(null)
       setEditing(false)
@@ -107,160 +91,117 @@ export default function Profile() {
   }
 
   if (loading) {
-    return <main className="min-h-screen bg-black text-white p-10 text-center">Loading profile...</main>
+    return (
+      <main className="min-h-screen bg-black p-8 text-white">
+        <div className="page-enter mx-auto max-w-4xl animate-pulse">
+          <div className="h-8 w-40 rounded bg-white/10" />
+          <div className="mt-12 flex gap-8"><div className="h-32 w-32 rounded-full bg-white/10" /><div className="flex-1 space-y-4 pt-4"><div className="h-5 w-40 rounded bg-white/10" /><div className="h-4 w-64 rounded bg-white/10" /></div></div>
+        </div>
+      </main>
+    )
   }
 
-  if (error && !profile) {
-    return <main className="min-h-screen bg-black text-red-400 p-10">{error}</main>
-  }
+  if (error && !profile) return <main className="min-h-screen bg-black p-10 text-red-400">{error}</main>
 
   const name = profile?.username || profile?.full_name || 'User'
 
   return (
-    <main className="min-h-screen bg-black text-white">
-
-      {/* Header */}
-      <header className="sticky top-0 z-10 flex items-center justify-between bg-black/90 backdrop-blur border-b border-[#262626] px-5 py-4">
-        <button type="button" onClick={() => router.push('/')}
-          className="text-xl font-bold">
-          Instagram
-        </button>
-
-        <div className="flex gap-4">
-          <button type="button" onClick={() => router.push('/create-post')}
-            aria-label="Create post"
-            className="hover:text-gray-400">
-            <PlusSquare size={23} />
-          </button>
-          <button type="button" onClick={() => setEditing(!editing)}
-            aria-label="Edit profile"
-            className="hover:text-gray-400">
-            <Settings size={23} />
-          </button>
+    <main className="page-enter min-h-screen bg-black text-white">
+      <header className="sticky top-0 z-20 border-b border-white/[0.08] bg-black/80 px-5 py-4 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-4xl items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => router.push('/')} aria-label="Home" className="rounded-xl p-2 text-white/60 hover:bg-white/10 hover:text-white"><ArrowLeft size={20} /></button>
+            <div><p className="text-[10px] uppercase tracking-[.2em] text-white/35">Your account</p><h1 className="text-lg font-semibold">{name}</h1></div>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => router.push('/create-post')} aria-label="Create post" className="rounded-xl p-2.5 text-white/70 hover:bg-white/10 hover:text-white"><PlusSquare size={21} /></button>
+            <button type="button" onClick={() => setEditing(!editing)} aria-label="Edit profile" className="rounded-xl p-2.5 text-white/70 hover:bg-white/10 hover:text-white"><Settings size={21} /></button>
+          </div>
         </div>
       </header>
 
-      <section className="max-w-4xl mx-auto px-4 sm:px-8">
+      <section className="mx-auto max-w-4xl px-4 pb-16 sm:px-8">
+        <div className="flex flex-col items-center gap-7 border-b border-white/[0.09] py-10 sm:flex-row sm:items-start sm:gap-14 sm:py-14">
+          <div className="shrink-0">
+            {profile?.avatar_url ? (
+              <img src={profile.avatar_url} alt="Profile" className="h-28 w-28 rounded-full object-cover ring-2 ring-white/15 ring-offset-4 ring-offset-black sm:h-36 sm:w-36" />
+            ) : (
+              <div className="flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-[#333] to-[#151515] text-4xl font-semibold ring-2 ring-white/15 ring-offset-4 ring-offset-black sm:h-36 sm:w-36">{name[0]?.toUpperCase()}</div>
+            )}
+          </div>
 
-        {/* Profile information */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-16 py-10 sm:py-14 border-b border-[#262626]">
-
-          {profile?.avatar_url ? (
-            <img
-              src={profile.avatar_url}
-              alt="Profile"
-              className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover"
-            />
-          ) : (
-            <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#262626] flex items-center justify-center text-4xl font-semibold">
-              {name[0]?.toUpperCase()}
-            </div>
-          )}
-
-          <div className="flex-1 text-center sm:text-left">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
-              <h1 className="text-xl">{name}</h1>
-
-              <button type="button" onClick={() => setEditing(!editing)}
-                className="bg-[#363636] hover:bg-[#444] px-5 py-2 rounded-lg text-sm font-semibold transition">
-                Edit profile
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <div className="flex flex-col items-center gap-4 sm:flex-row">
+              <h2 className="text-xl font-normal">{name}</h2>
+              <button type="button" onClick={() => setEditing(!editing)} className="rounded-xl bg-white/[0.09] px-5 py-2.5 text-sm font-semibold hover:bg-white/[0.15]">
+                {editing ? 'Close editor' : 'Edit profile'}
               </button>
             </div>
 
-            <div className="flex justify-center sm:justify-start gap-10 mb-5 text-sm">
-              <p><strong>{posts.length}</strong> posts</p>
+            <div className="mt-7 flex justify-center gap-8 text-sm sm:justify-start sm:gap-10">
+              <p><strong className="text-base">{posts.length}</strong><span className="ml-1.5 text-white/55">posts</span></p>
             </div>
 
-            <p className="text-sm font-semibold mb-1">{profile?.full_name || ''}</p>
-            <p className="text-sm text-gray-300 whitespace-pre-wrap">{profile?.bio || ''}</p>
+            {profile?.full_name && <p className="mt-6 text-sm font-semibold">{profile.full_name}</p>}
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-white/65">{profile?.bio || 'Add a bio to tell people about yourself.'}</p>
           </div>
         </div>
 
-        {/* Edit profile */}
         {editing && (
-          <form onSubmit={handleSave}
-            className="max-w-md mx-auto py-8 space-y-5 border-b border-[#262626]">
+          <form onSubmit={handleSave} className="post-enter mx-auto my-8 max-w-xl rounded-2xl border border-white/10 bg-[#090909] p-5 sm:p-7">
+            <div className="mb-6 flex items-center justify-between">
+              <div><p className="text-xs uppercase tracking-[.18em] text-white/35">Personalize</p><h2 className="mt-1 text-lg font-semibold">Edit profile</h2></div>
+              <button type="button" onClick={() => setEditing(false)} aria-label="Close editor" className="rounded-full p-2 text-white/50 hover:bg-white/10 hover:text-white"><X size={19} /></button>
+            </div>
 
-            <h2 className="text-lg font-semibold">Edit profile</h2>
-
-            <label className="block text-sm">
+            <label className="mb-5 block text-sm font-medium text-white/75">
               Profile picture
-              <input type="file" accept="image/*"
-                onChange={e => setAvatar(e.target.files?.[0] || null)}
-                className="block w-full mt-2 text-sm text-gray-400" />
+              <span className="mt-2 flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-white/15 bg-white/[0.025] p-4 text-sm text-white/50 transition hover:border-white/30 hover:bg-white/[0.05]">
+                <Camera size={19} /> {avatar?.name || 'Choose an image'}
+                <input type="file" accept="image/*" onChange={e => setAvatar(e.target.files?.[0] || null)} className="sr-only" />
+              </span>
             </label>
 
-            <label className="block text-sm">
+            <label className="mb-5 block text-sm font-medium text-white/75">
               Username
-              <input value={username}
-                onChange={e => setUsername(e.target.value)}
-                required maxLength={30}
-                className="w-full bg-[#1a1a1a] border border-[#363636] rounded-lg p-3 mt-2 outline-none focus:border-gray-500" />
+              <input value={username} onChange={e => setUsername(e.target.value)} required maxLength={30} className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm outline-none focus:border-white/30" />
             </label>
 
-            <label className="block text-sm">
+            <label className="block text-sm font-medium text-white/75">
               Bio
-              <textarea value={bio}
-                onChange={e => setBio(e.target.value)}
-                maxLength={150} rows={3}
-                className="w-full bg-[#1a1a1a] border border-[#363636] rounded-lg p-3 mt-2 outline-none focus:border-gray-500 resize-none" />
+              <textarea value={bio} onChange={e => setBio(e.target.value)} maxLength={150} rows={3} className="mt-2 w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm outline-none focus:border-white/30" />
+              <span className="mt-1 block text-right text-xs text-white/30">{bio.length}/150</span>
             </label>
 
-            {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
-
-            <div className="flex gap-3">
-              <button disabled={saving}
-                className="bg-[#0095f6] hover:bg-blue-600 px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-50">
-                {saving ? 'Saving...' : 'Save changes'}
-              </button>
-
-              <button type="button"
-                onClick={() => {
-                  setUsername(profile?.username || '')
-                  setBio(profile?.bio || '')
-                  setAvatar(null)
-                  setError('')
-                  setEditing(false)
-                }}
-                className="bg-[#363636] hover:bg-[#444] px-5 py-2 rounded-lg text-sm">
-                Cancel
-              </button>
+            {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
+            <div className="mt-6 flex gap-3">
+              <button disabled={saving} className="rounded-xl bg-[#0095f6] px-5 py-2.5 text-sm font-semibold hover:bg-[#1877f2] disabled:opacity-50">{saving ? 'Saving...' : 'Save changes'}</button>
+              <button type="button" onClick={() => { setUsername(profile?.username || ''); setBio(profile?.bio || ''); setAvatar(null); setError(''); setEditing(false) }} className="rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-semibold hover:bg-white/[0.14]">Cancel</button>
             </div>
           </form>
         )}
 
-        {/* Posts section */}
-        <div className="flex justify-center border-t border-[#262626]">
-          <div className="flex items-center gap-2 py-4 border-t border-white text-xs font-semibold tracking-widest">
-            <Grid3X3 size={13} />
-            POSTS
-          </div>
+        <div className="flex items-center justify-center border-b border-white/[0.09]">
+          <div className="flex items-center gap-2 border-t border-white py-4 text-xs font-semibold tracking-[.2em]"><Grid3X3 size={14} /> POSTS</div>
         </div>
 
         {posts.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="mx-auto w-16 h-16 rounded-full border-2 border-white flex items-center justify-center mb-4">
-              <PlusSquare size={30} />
-            </div>
-            <h2 className="text-xl font-semibold mb-2">Share your first photo</h2>
-            <p className="text-sm text-gray-400 mb-5">Your posts will appear here.</p>
-            <button type="button" onClick={() => router.push('/create-post')}
-              className="text-[#0095f6] font-semibold text-sm hover:text-blue-400">
-              Create post
-            </button>
+          <div className="py-20 text-center">
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-white/15 bg-white/[0.035]"><PlusSquare size={27} className="text-white/65" /></div>
+            <h2 className="text-lg font-semibold">Share your first photo</h2>
+            <p className="mt-2 text-sm text-white/40">Your posts will appear here.</p>
+            <button type="button" onClick={() => router.push('/create-post')} className="mt-5 rounded-xl bg-[#0095f6] px-5 py-2.5 text-sm font-semibold hover:bg-[#1877f2]">Create post</button>
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-1 sm:gap-4 pb-10">
-            {posts.map(post => (
-              <div key={post.id}
-                className="relative aspect-square overflow-hidden bg-[#121212]">
-                <img src={post.image_url} alt="Your post"
-                  className="w-full h-full object-cover" />
-              </div>
+          <div className="grid grid-cols-3 gap-1.5 pt-4 sm:gap-4">
+            {posts.map((post, index) => (
+              <button key={post.id} type="button" onClick={() => router.push(`/comments/${post.id}`)} style={{ animationDelay: `${index * 35}ms` }} className="post-enter group relative aspect-square overflow-hidden rounded-md bg-[#111]">
+                <img src={post.image_url} alt="Your post" className="h-full w-full object-cover transition duration-500 group-hover:scale-105 group-hover:opacity-75" />
+                <span className="pointer-events-none absolute inset-0 bg-black/0 transition group-hover:bg-black/10" />
+              </button>
             ))}
           </div>
         )}
-
       </section>
     </main>
   )
