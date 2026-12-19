@@ -7,255 +7,174 @@ import { createClient } from '@/lib/supabase/client'
 
 const supabase = createClient()
 
-export default function UserProfile() {
-  const { userId } = useParams()
+export default function Comments() {
+  const { postId } = useParams()
   const router = useRouter()
 
-  const [profile, setProfile] = useState(null)
-  const [posts, setPosts] = useState([])
+  const [post, setPost] = useState(null)
+  const [comments, setComments] = useState([])
+  const [profiles, setProfiles] = useState([])
   const [user, setUser] = useState(null)
-  const [followingUser, setFollowingUser] = useState(false)
-  const [followers, setFollowers] = useState(0)
-  const [following, setFollowing] = useState(0)
+  const [comment, setComment] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    let active = true
-
-    async function loadProfile() {
+    async function loadPage() {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
+        const { data: auth } = await supabase.auth.getUser()
+        setUser(auth.user)
 
-        const { data: profile, error } = await supabase
-          .from('profiles')
-          .select('id, username, full_name, avatar_url, bio')
-          .eq('id', userId)
-          .maybeSingle()
+        const { data: post, error } = await supabase
+          .from('posts')
+          .select('id, user_id, image_url, caption')
+          .eq('id', postId)
+          .single()
 
         if (error) throw error
-        if (!profile) throw new Error('Profile not found')
 
-        const { data: posts, error: postError } = await supabase
-          .from('posts')
-          .select('id, image_url, caption')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
+        setPost(post)
 
-        if (postError) throw postError
-
-        const { count: followerCount, error: followerError } = await supabase
-          .from('follows')
-          .select('*', { count: 'exact', head: true })
-          .eq('following_id', userId)
-
-        if (followerError) throw followerError
-
-        const { count: followingCount, error: followingError } = await supabase
-          .from('follows')
-          .select('*', { count: 'exact', head: true })
-          .eq('follower_id', userId)
-
-        if (followingError) throw followingError
-
-        let isFollowing = false
-
-        if (user && user.id !== userId) {
-          const { data, error } = await supabase
-            .from('follows')
-            .select('id')
-            .eq('follower_id', user.id)
-            .eq('following_id', userId)
-            .maybeSingle()
-
-          if (error) throw error
-          isFollowing = !!data
-        }
-
-        if (!active) return
-
-        setUser(user)
-        setProfile(profile)
-        setPosts(posts || [])
-        setFollowers(followerCount || 0)
-        setFollowing(followingCount || 0)
-        setFollowingUser(isFollowing)
-
+        await loadComments()
       } catch (err) {
-        if (active) setError(err.message)
-      } finally {
-        if (active) setLoading(false)
+        setError(err.message)
       }
+
+      setLoading(false)
     }
 
-    if (userId) loadProfile()
+    if (postId) loadPage()
+  }, [postId])
 
-    return () => {
-      active = false
+  async function loadComments() {
+    const { data: comments, error } = await supabase
+      .from('comments')
+      .select('id, user_id, content, created_at')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: true })
+
+    if (error) throw error
+
+    setComments(comments || [])
+
+    const ids = comments.map(item => item.user_id)
+
+    if (ids.length > 0) {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, username, full_name')
+        .in('id', ids)
+
+      if (error) throw error
+      setProfiles(data || [])
+    } else {
+      setProfiles([])
     }
-  }, [userId])
+  }
 
-  async function handleFollow() {
+  async function handleComment(e) {
+    e.preventDefault()
+
     if (!user) return router.push('/login')
-    if (saving || followingUser || user.id === userId) return
+    if (!comment.trim() || saving) return
 
     setSaving(true)
     setError('')
 
-    try {
-      const { error } = await supabase
-        .from('follows')
-        .insert({
-          follower_id: user.id,
-          following_id: userId
-        })
+    const { error } = await supabase
+      .from('comments')
+      .insert({
+        post_id: postId,
+        user_id: user.id,
+        content: comment.trim()
+      })
 
-      if (error) throw error
-
-      setFollowingUser(true)
-      setFollowers(count => count + 1)
-
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSaving(false)
+    if (error) {
+      setError(error.message)
+    } else {
+      setComment('')
+      await loadComments()
     }
+
+    setSaving(false)
   }
 
   if (loading) {
-    return (
-      <main className="min-h-screen bg-black text-white p-10 text-center">
-        Loading profile...
-      </main>
-    )
+    return <main className="min-h-screen bg-black text-white p-10">Loading...</main>
   }
 
-  if (error && !profile) {
-    return (
-      <main className="min-h-screen bg-black text-red-400 p-10">
-        {error}
-      </main>
-    )
+  if (!post) {
+    return <main className="min-h-screen bg-black text-red-400 p-10">{error || 'Post not found'}</main>
   }
-
-  const name = profile.username || profile.full_name || 'User'
-  const ownProfile = user?.id === userId
 
   return (
     <main className="min-h-screen bg-black text-white">
-
-      <section className="max-w-[850px] mx-auto px-5 py-8">
+      <section className="max-w-[600px] mx-auto p-5 py-8">
 
         <button
-          type="button"
           onClick={() => router.back()}
-          className="text-sm text-gray-400 hover:text-white mb-8"
+          className="text-gray-400 mb-6"
         >
           ← Back
         </button>
 
-        {/* Profile header */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-16 border-b border-[#262626] pb-10">
+        <div className="border border-[#262626] rounded-lg overflow-hidden">
 
-          {profile.avatar_url ? (
-            <img
-              src={profile.avatar_url}
-              alt="Profile"
-              className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover"
-            />
-          ) : (
-            <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-[#262626] flex items-center justify-center text-4xl">
-              {name[0]?.toUpperCase()}
-            </div>
+          <img
+            src={post.image_url}
+            alt="Post"
+            className="w-full max-h-[500px] object-contain bg-[#121212]"
+          />
+
+          {post.caption && (
+            <p className="p-4 border-b border-[#262626] text-sm">
+              {post.caption}
+            </p>
           )}
 
-          <div className="flex-1 text-center sm:text-left">
+          <div className="p-4">
+            <h2 className="font-semibold mb-5">Comments</h2>
 
-            <h1 className="text-xl mb-5">{name}</h1>
-
-            {ownProfile ? (
-              <button
-                type="button"
-                onClick={() => router.push('/profile')}
-                className="bg-[#363636] hover:bg-[#444] px-5 py-2 rounded-lg text-sm font-semibold"
-              >
-                Edit profile
-              </button>
+            {comments.length === 0 ? (
+              <p className="text-gray-500 text-sm">No comments yet.</p>
             ) : (
+              <div className="space-y-4">
+                {comments.map(item => {
+                  const profile = profiles.find(p => p.id === item.user_id)
+                  const name = profile?.username || profile?.full_name || 'User'
+
+                  return (
+                    <div key={item.id} className="text-sm">
+                      <span className="font-semibold mr-2">{name}</span>
+                      <span>{item.content}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <form onSubmit={handleComment} className="flex gap-2 mt-6 border-t border-[#262626] pt-4">
+              <input
+                value={comment}
+                onChange={e => setComment(e.target.value)}
+                placeholder="Add a comment..."
+                className="flex-1 bg-transparent outline-none text-sm"
+              />
+
               <button
-                type="button"
-                onClick={handleFollow}
-                disabled={saving || followingUser}
-                className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                  followingUser
-                    ? 'bg-[#262626] text-white cursor-default'
-                    : 'bg-[#0095f6] hover:bg-[#1877f2] text-white'
-                } disabled:opacity-70`}
+                disabled={!comment.trim() || saving}
+                className="text-[#0095f6] font-semibold text-sm disabled:opacity-40"
               >
-                {saving
-                  ? 'Please wait...'
-                  : followingUser
-                    ? 'Following'
-                    : 'Follow'}
+                {saving ? 'Posting...' : 'Post'}
               </button>
+            </form>
+
+            {error && (
+              <p className="text-red-400 text-sm mt-3">{error}</p>
             )}
-
-            <div className="flex justify-center sm:justify-start gap-8 mt-6 text-sm">
-              <p><strong>{posts.length}</strong> posts</p>
-              <p><strong>{followers}</strong> followers</p>
-              <p><strong>{following}</strong> following</p>
-            </div>
-
-            {profile.full_name && (
-              <p className="font-semibold text-sm mt-5">
-                {profile.full_name}
-              </p>
-            )}
-
-            {profile.bio && (
-              <p className="text-sm text-gray-300 mt-1 whitespace-pre-wrap">
-                {profile.bio}
-              </p>
-            )}
-
           </div>
         </div>
-
-        {error && (
-          <p role="alert" className="text-red-400 text-sm text-center mt-4">
-            {error}
-          </p>
-        )}
-
-        {/* Posts */}
-        <h2 className="text-center text-xs font-semibold tracking-widest py-6">
-          POSTS
-        </h2>
-
-        {posts.length === 0 ? (
-          <p className="text-center text-gray-500 py-12">
-            No posts yet.
-          </p>
-        ) : (
-          <div className="grid grid-cols-3 gap-1 sm:gap-4">
-            {posts.map(post => (
-              <button
-                key={post.id}
-                type="button"
-                onClick={() => router.push(`/post/${post.id}`)}
-                className="aspect-square bg-[#121212] overflow-hidden"
-              >
-                <img
-                  src={post.image_url}
-                  alt={post.caption || 'Post'}
-                  className="w-full h-full object-cover hover:opacity-75 transition"
-                />
-              </button>
-            ))}
-          </div>
-        )}
-
       </section>
     </main>
   )
